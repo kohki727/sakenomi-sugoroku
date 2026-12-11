@@ -1,0 +1,17 @@
+すごろくの効果音の出どころ（どれも OpenGameArt.org の CC0。作者の名前を出さなくても使える）
+
+dice.mp3 ← Card Game sounds（haeldb）の rolldie.wav  https://opengameart.org/content/card-game-sounds
+step.mp3 ← 54 Casino sound effects (cards, dice, chips)（kenney）の chip-lay-1.ogg  https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips
+drink.mp3 ← 100 CC0 SFX（rubberduck）の bell_02.ogg  https://opengameart.org/content/100-cc0-sfx
+good.mp3 ← Interface Sounds（kenney）の confirmation_001.ogg  https://opengameart.org/content/interface-sounds
+bad.mp3 ← Interface Sounds（kenney）の error_003.ogg  https://opengameart.org/content/interface-sounds
+talk.mp3 ← 100 CC0 SFX（rubberduck）の bell_01.ogg  https://opengameart.org/content/100-cc0-sfx
+draw.mp3 ← Card Game sounds（haeldb）の draw.wav  https://opengameart.org/content/card-game-sounds
+use.mp3 ← Magic Spell SFX（jaggedstone）の magical_6_0_f6690849.ogg  https://opengameart.org/content/magic-spell-sfx
+guard.mp3 ← 80 CC0 RPG SFX（rubberduck）の spell_02.ogg  https://opengameart.org/content/80-cc0-rpg-sfx
+plumdrop.mp3 ← 100 CC0 SFX（rubberduck）の plop_01.ogg  https://opengameart.org/content/100-cc0-sfx
+plumpick.mp3 ← Interface Sounds（kenney）の confirmation_003.ogg  https://opengameart.org/content/interface-sounds
+dark.mp3 ← Magic Spell SFX（jaggedstone）の magical_2_590d7d75.ogg  https://opengameart.org/content/magic-spell-sfx
+erupt.mp3 ← Chunky Explosion（joth）の Chunky Explosion_ce51b8e0.mp3  https://opengameart.org/content/chunky-explosion
+crater.mp3 ← 80 CC0 RPG SFX（rubberduck）の creature_roar_02.ogg  https://opengameart.org/content/80-cc0-rpg-sfx
+goal.mp3 ← Win sound effect（listener）の Win sound_1855ad7d.wav  https://opengameart.org/content/win-sound-effect

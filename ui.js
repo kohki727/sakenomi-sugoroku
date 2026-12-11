@@ -20,6 +20,9 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, FAST ? Math.min(ms, 4) : ms));
   const roll = () => G.randInt(rng, 1, 6);
   const clone = (x) => JSON.parse(JSON.stringify(x));
+  // 効果音（sound.js）。発表に snd を付けると、その発表が画面に出たときに鳴る
+  const Snd = window.SugoSound || { play() {} };
+  const annSound = (a) => { if (a && a.snd) Snd.play(a.snd); };
   function load(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; } }
   function store(key, v) { try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* 保存できなくても遊べる */ } }
 
@@ -108,7 +111,7 @@
     return new Promise((res) => {
       if (a.quiet) { setLast(a.last); res(); return; }
       clearTimeout(U.annTimer);
-      U.ann = a; U.annTimed = true; U.annMs = T_ANN; U.annEnd = Date.now() + T_ANN;
+      U.ann = a; U.annTimed = true; U.annMs = T_ANN; U.annEnd = Date.now() + T_ANN; annSound(a);
       U.annDone = () => { clearTimeout(U.annTimer); U.annDone = null; U.ann = null; setLast(a.last); draw(); res(); };
       U.annTimer = setTimeout(() => U.annDone && U.annDone(), T_ANN);
       draw();
@@ -122,7 +125,7 @@
     while (U.queue.length && U.queue[0].quiet) setLast(U.queue.shift().last);
     if (!U.queue.length) { U.ann = null; U.annDone = null; return; }
     const a = U.queue.shift();
-    U.ann = a; U.annTimed = true; U.annMs = T_ANN; U.annEnd = Date.now() + T_ANN;
+    U.ann = a; U.annTimed = true; U.annMs = T_ANN; U.annEnd = Date.now() + T_ANN; annSound(a);
     U.annDone = () => { clearTimeout(U.annTimer); U.annDone = null; U.ann = null; setLast(a.last); playNext(); draw(); };
     U.annTimer = setTimeout(() => U.annDone && U.annDone(), T_ANN);
   }
@@ -136,7 +139,7 @@
   // 答えを待つ発表。inputs は下に出すボタン
   async function ask(a, inputs) {
     await flushPending();
-    U.ann = a; U.annTimed = false; U.inputs = inputs;
+    U.ann = a; U.annTimed = false; U.inputs = inputs; annSound(a);
     draw();
     const v = await waitPress();
     U.ann = null; U.inputs = null;
@@ -169,12 +172,12 @@
     const main = msgs[msgs.length - 1] || '';
     const l1 = gd ? `${GUARD[gd.g][0]} ${GUARD[gd.g][1]}` : head;
     const l2 = short(main);
-    return A({ l1, l2, l3: gd ? `${l3}。${gd.who}さんの${gd.g}が自動で効いた` : l3, last: `${l1.replace(/^\S+\s/, '')}：${l2}` });
+    return A({ l1, l2, l3: gd ? `${l3}。${gd.who}さんの${gd.g}が自動で効いた` : l3, last: `${l1.replace(/^\S+\s/, '')}：${l2}`, snd: gd ? 'guard' : 'drink' });
   }
 
   // ---------- サイコロと動き ----------
   async function showDice(vals, note) {
-    U.dice = { vals, note, rolling: true }; draw();
+    U.dice = { vals, note, rolling: true }; draw(); Snd.play('dice');
     await sleep(520);
     U.dice.rolling = false; draw();
     await sleep(650);
@@ -187,6 +190,7 @@
       const before = p.pos;
       G.moveBy(game, pi, dir);
       if (p.pos === before) break;
+      Snd.play('step');
       U.hl = null;
       draw();
       await sleep(190);
@@ -222,8 +226,9 @@
 
   // カードをもらう流れ（宝箱・梅の実・火口の6）：手に取って「カードを引く」→「決めた」→ 机に戻して「進む」
   async function drawFlow(pi, a) {
-    await ask(a, [{ arg: 'draw', tall: true, sub: `${SAN(pi)}が手に取って押す`, label: '🎁 カードを引く' }]);
+    await ask(a, [{ arg: 'draw', tall: true, label: '🎁 カードを引く' }]);
     const name = G.giveCard(game, pi, rng);
+    Snd.play('draw');
     U.view = 'hand'; U.hand = { who: pi, mode: 'draw', drawn: name }; draw();
     await waitPress();
     U.view = 'back'; U.hand = null; draw();
@@ -240,7 +245,7 @@
     U.hl = at;
     let dark = '';
     if (G.isHidden(game, at)) {
-      G.reveal(game, at); draw();
+      G.reveal(game, at); draw(); Snd.play('dark');
       await sleep(1100);
       dark = '暗闇の中は「' + G.cellView(game, game.board[at]).title + '」だった。';
     }
@@ -262,15 +267,15 @@
         await showDice([g], '種目を決めるサイコロ');
         const gname = G.GAMES[g - 1];
         const how = gname === '外来語禁止' ? '次に外来語を言った人がショット1杯。言った人を下で押す' : '負けた人を下で押す。その人がショット1杯';
-        const ans = await ask(A({ l1: '🎮 飲みゲーム', l2: gname, l3: dark + how }), nameInputs(game.players.map((x, i) => i)));
+        const ans = await ask(A({ l1: '🎮 飲みゲーム', l2: gname, l3: dark + how, snd: 'talk' }), nameInputs(game.players.map((x, i) => i)));
         post(drinkAnn('🎮 ' + gname, G.drinkShot(game, Number(ans)), `飲みゲーム（${gname}）`));
         return null;
       }
       case 'エピソード': case '恥ずかしい話': case '何でも質問': {
         const s = G.useSilence(game, pi);
-        if (s) { post(A({ l1: '🤐 黙秘権でパス', l2: SAN(pi), l3: `${dark}${v.title}のマス。${SAN(pi)}の黙秘権が自動で効いた`, last: `${SAN(pi)}：黙秘権でパス` })); return null; }
+        if (s) { post(A({ l1: '🤐 黙秘権でパス', l2: SAN(pi), l3: `${dark}${v.title}のマス。${SAN(pi)}の黙秘権が自動で効いた`, last: `${SAN(pi)}：黙秘権でパス`, snd: 'guard' })); return null; }
         const labels = kind === 'エピソード' ? ['ウケた', 'すべった（ぐい）'] : kind === '恥ずかしい話' ? ['話した', '話せない（ショット）'] : ['答えた', '答えられない（ショット）'];
-        const ans = await ask(A({ l1: head, l2: SAN(pi), l3: dark + v.text }), [{ arg: 'ok', label: S(labels[0]) }, { arg: 'ng', label: S(labels[1]), cls: 'b2' }]);
+        const ans = await ask(A({ l1: head, l2: SAN(pi), l3: dark + v.text, snd: 'talk' }), [{ arg: 'ok', label: S(labels[0]) }, { arg: 'ng', label: S(labels[1]), cls: 'b2' }]);
         if (ans === 'ng') post(kind === 'エピソード' ? drinkAnn(head, G.drinkGui(game, pi), `${v.title}：すべった`) : drinkAnn(head, G.drinkShot(game, pi), `${v.title}：${labels[1].replace(/（.*/, '')}`));
         else setLast(`${SAN(pi)}：${v.title}（${labels[0]}）`);
         return null;
@@ -281,26 +286,28 @@
         await showDice([r], 'サイコロの目で変わる');
         if (r <= 2) { post(drinkAnn(`🎲 ${r}の目`, G.drinkShot(game, pi), 'サイコロの1・2：ショット1杯')); return null; }
         if (r <= 4) { post(drinkAnn(`🎲 ${r}の目`, G.drinkGui(game, pi), 'サイコロの3・4：ぐい')); return null; }
-        await showAnn(A({ l1: `🎲 ${r}の目`, l2: `${SAN(pi)} 3マス進む`, l3: 'サイコロの5・6：3マス進む', last: `${SAN(pi)}：3マス進む` }));
+        await showAnn(A({ l1: `🎲 ${r}の目`, l2: `${SAN(pi)} 3マス進む`, l3: 'サイコロの5・6：3マス進む', last: `${SAN(pi)}：3マス進む`, snd: 'good' }));
         return forward(pi, 3, depth + 1);
       }
       case '指名': {
-        const ans = await ask(A({ l1: '👉 指名', l2: `${SAN(pi)}が指名`, l3: dark + '指名された人がショット1杯。下で名前を押す' }), nameInputs(G.other(game, pi)));
+        const os = G.other(game, pi);
+        if (os.length === 1) { post(drinkAnn('👉 指名', G.drinkShot(game, os[0]), '指名のマス：相手がショット1杯')); return null; }
+        const ans = await ask(A({ l1: '👉 指名', l2: `${SAN(pi)}が指名`, l3: dark + '指名された人がショット1杯。下で名前を押す' }), nameInputs(os));
         post(drinkAnn('👉 指名', G.drinkShot(game, Number(ans)), `${SAN(pi)}が指名した`));
         return null;
       }
       case '進む': {
-        await showAnn(A({ l1: head, l2: `${SAN(pi)} ${cell.step}マス進む`, l3: dark + v.text, last: `${SAN(pi)}：${cell.step}マス進む` }));
+        await showAnn(A({ l1: head, l2: `${SAN(pi)} ${cell.step}マス進む`, l3: dark + v.text, last: `${SAN(pi)}：${cell.step}マス進む`, snd: 'good' }));
         return forward(pi, cell.step, depth + 1);
       }
       case '戻る': {
-        if (G.take(game, pi, 'ロープ')) { post(A({ l1: '🪢 ロープで防いだ', l2: `${SAN(pi)} 戻らない`, l3: `${dark}落とし穴。${SAN(pi)}のロープが自動で効いた`, last: `${SAN(pi)}：ロープで戻らない` })); return null; }
-        await showAnn(A({ l1: head, l2: `${SAN(pi)} ${cell.step}マス戻る`, l3: dark + v.text, last: `${SAN(pi)}：${cell.step}マス戻る` }));
+        if (G.take(game, pi, 'ロープ')) { post(A({ l1: '🪢 ロープで防いだ', l2: `${SAN(pi)} 戻らない`, l3: `${dark}落とし穴。${SAN(pi)}のロープが自動で効いた`, last: `${SAN(pi)}：ロープで戻らない`, snd: 'guard' })); return null; }
+        await showAnn(A({ l1: head, l2: `${SAN(pi)} ${cell.step}マス戻る`, l3: dark + v.text, last: `${SAN(pi)}：${cell.step}マス戻る`, snd: 'bad' }));
         await animateMove(pi, -cell.step);
         return resolveCell(pi, depth + 1);
       }
       case '宝箱':
-        await drawFlow(pi, A({ l1: '🎁 宝箱', l2: `${SAN(pi)} 1枚`, l3: `${dark}${SAN(pi)}が携帯を手に取って、下のボタンを押す。引いたカードは${SAN(pi)}だけが見る` }));
+        await drawFlow(pi, A({ l1: '🎁 宝箱', l2: `${SAN(pi)} 1枚`, l3: `${dark}${SAN(pi)}が携帯を手に取って、下のボタンを押す。引いたカードは${SAN(pi)}だけが見る`, snd: 'good' }));
         return null;
       default:
         post(A({ l1: head, l2: SAN(pi), l3: dark + v.text, last: `${SAN(pi)}：${v.title}` }));
@@ -309,29 +316,31 @@
   }
 
   // テキーラ火山の火口（12/10 夜「火口の場所と6つの目は見本のとおり」）
-  const CRATER_RULE = '越えずに必ず止まる。もう1回振って、目で決まる：1 ショット／2 指名して1杯／3 全員ぐい／4 全員2マス戻る／5 カードを1枚なくす／6 カードを1枚もらう';
+  const CRATER_RULE = '越えずに必ず止まる。もう1回振って、目で決まる：1 ショット／2 じゃんけんで負けた人が1杯／3 全員ぐい／4 全員2マス戻る／5 カードを1枚なくす／6 カードを1枚もらう';
+  const craterRule = () => CRATER_RULE;
   async function craterFlow(pi) {
     U.hl = G.cellOf(game, pi);
-    await ask(A({ l1: '🌋 火口', l2: `${SAN(pi)} 振る`, l3: CRATER_RULE }), [{ arg: 'go', label: '🎲 火口のサイコロを振る' }]);
+    await ask(A({ l1: '🌋 火口', l2: `${SAN(pi)} 振る`, l3: craterRule(), snd: 'crater' }), [{ arg: 'go', label: '🎲 火口のサイコロを振る' }]);
     const d = roll();
     await showDice([d], '火口のサイコロ');
     const r = G.craterRoll(game, pi, d, rng);
     if (d === 1) post(drinkAnn('🥃 1の目', r.msgs, '火口の1：ショット1杯'));
     else if (d === 2) {
-      const t = Number(await ask(A({ l1: '👉 2の目', l2: '1人を指名', l3: `${SAN(pi)}が下の名前を押す。押された人がショット1杯` }), nameInputs(G.other(game, pi))));
-      post(drinkAnn('👉 指名', G.drinkShot(game, t), `火口の2：${SAN(pi)}が${SAN(t)}を指名`));
+      // 12/11 に指名をやめ、全員でじゃんけんにした（私の判断・2人でもできる）
+      const t = Number(await ask(A({ l1: '🎮 2の目', l2: '全員でじゃんけん', l3: '負けた人を下で押す。その人がショット1杯', snd: 'talk' }), nameInputs(game.players.map((x, i) => i))));
+      post(drinkAnn('🎮 2の目', G.drinkShot(game, t), `火口の2：じゃんけんで${SAN(t)}が負けた`));
     } else if (d === 3) {
       const gn = guardNote(r.msgs);
-      post(A({ l1: '🍺 3の目', l2: '全員 ぐい', l3: '火口の3：全員ぐい' + (gn ? `。${gn}` : ''), last: '火口：全員ぐい' }));
+      post(A({ l1: '🍺 3の目', l2: '全員 ぐい', l3: '火口の3：全員ぐい' + (gn ? `。${gn}` : ''), last: '火口：全員ぐい', snd: 'drink' }));
     } else if (d === 4) {
       const ropes = r.msgs.filter((m) => m.includes('ロープ')).map((m) => short(m)).join('・');
-      post(A({ l1: '⏪ 4の目', l2: '全員 2マス戻る', l3: '地鳴り。' + (ropes ? `${ropes}（ロープが自動で効いた）` : 'ロープを持っている人は自動で戻らない'), last: '火口：地鳴りで全員2マス戻る' }));
+      post(A({ l1: '⏪ 4の目', l2: '全員 2マス戻る', l3: '地鳴り。' + (ropes ? `${ropes}（ロープが自動で効いた）` : 'ロープを持っている人は自動で戻らない'), last: '火口：地鳴りで全員2マス戻る', snd: 'bad' }));
       U.hl = null; draw();
     } else if (d === 5) {
-      if (r.msgs[0] && r.msgs[0].includes('溶岩')) { flashChip(pi); post(A({ l1: '🔥 5の目', l2: `${SAN(pi)} −1枚`, l3: `溶岩。${SAN(pi)}のカードが1枚落ちた`, last: `火口：${SAN(pi)}のカードが1枚落ちた` })); }
+      if (r.msgs[0] && r.msgs[0].includes('溶岩')) { flashChip(pi); post(A({ l1: '🔥 5の目', l2: `${SAN(pi)} −1枚`, l3: `溶岩。${SAN(pi)}のカードが1枚落ちた`, last: `火口：${SAN(pi)}のカードが1枚落ちた`, snd: 'bad' })); }
       else post(drinkAnn('🔥 5の目', r.msgs, '溶岩。カードが無いのでショット1杯'));
     } else {
-      await drawFlow(pi, A({ l1: '🎁 6の目', l2: `${SAN(pi)} 1枚`, l3: `火山の贈り物。${SAN(pi)}が携帯を手に取って、下のボタンを押す` }));
+      await drawFlow(pi, A({ l1: '🎁 6の目', l2: `${SAN(pi)} 1枚`, l3: `火山の贈り物。${SAN(pi)}が携帯を手に取って、下のボタンを押す`, snd: 'good' }));
     }
   }
 
@@ -366,17 +375,17 @@
     // 梅の実（止まったマスに実があれば拾う）→ 噴火（先頭が半分を越えたら）の順。試合の計算 simGame と同じ
     if (G.pickPlum(game, pi)) {
       draw();
-      await drawFlow(pi, A({ l1: '🟡 梅の実', l2: `${SAN(pi)} 1枚`, l3: `梅の実を拾った。${SAN(pi)}が携帯を手に取って、下のボタンでカードを1枚引く` }));
+      await drawFlow(pi, A({ l1: '🟡 梅の実', l2: `${SAN(pi)} 1枚`, l3: `梅の実を拾った。${SAN(pi)}が携帯を手に取って、下のボタンでカードを1枚引く`, snd: 'plumpick' }));
     }
     const em = G.checkEruption(game);
     if (em.length) {
       const gn = guardNote(em);
-      post(A({ l1: '🌋 噴火！', l2: game.shotOn ? '全員 1杯' : '全員 ぐい', l3: '先頭が盤の半分を越えた（噴火は1回だけ）' + (gn ? `。${gn}` : ''), last: '噴火：全員ショット1杯' }));
+      post(A({ l1: '🌋 噴火！', l2: game.shotOn ? '全員 1杯' : '全員 ぐい', l3: '先頭が盤の半分を越えた（噴火は1回だけ）' + (gn ? `。${gn}` : ''), last: '噴火：全員ショット1杯', snd: 'erupt' }));
     }
     const msgs = G.advanceTurn(game, rng);
     for (const m of msgs) {
-      if (m.includes('梅の実') && game.gim && game.gim.lastDrop >= 0) { U.drop = game.gim.lastDrop; setTimeout(() => { U.drop = null; }, 1200); post({ quiet: true, last: m }); }
-      else if (m.includes('休み')) post(A({ l1: '😴 1回休み', l2: m.replace(/は眠っているので1回休み/, ''), l3: '眠りのカードで、この番は休み', last: m }));
+      if (m.includes('梅の実') && game.gim && game.gim.lastDrop >= 0) { U.drop = game.gim.lastDrop; Snd.play('plumdrop'); setTimeout(() => { U.drop = null; }, 1200); post({ quiet: true, last: m }); }
+      else if (m.includes('休み')) post(A({ l1: '😴 1回休み', l2: m.replace(/は眠っているので1回休み/, ''), l3: '眠りのカードで、この番は休み', last: m, snd: 'bad' }));
       else post({ quiet: true, last: m });
     }
     U.hl = null;
@@ -396,7 +405,7 @@
     for (;;) {
       const v = await waitPress();
       if (v === 'back') { U.view = 'board'; U.hand = null; busy = false; draw(); return; }
-      if (v.startsWith('c:')) { U.hand.sel = Number(v.slice(2)); U.hand.tgt = null; draw(); continue; }
+      if (v.startsWith('c:')) { const os = G.other(game, pi); U.hand.sel = Number(v.slice(2)); U.hand.tgt = os.length === 1 ? os[0] : null; draw(); continue; } // 2人なら相手に決まる
       if (v.startsWith('t:')) { U.hand.tgt = Number(v.slice(2)); draw(); continue; }
       if (v === 'ok') break;
     }
@@ -411,7 +420,7 @@
     if (r.follow && r.follow.kind === '尋問') {
       const w = r.follow.who;
       const mirror = w === pi ? `${SAN(tgt)}の跳ね返しの鏡で、${SAN(pi)}に返ってきた。` : '';
-      const a = await ask(A({ l1: mirror ? '🪞 鏡で返した' : '🔦 尋問', l2: `${SAN(w)}に質問`, l3: `${SAN(pi)}が「尋問」を使った。${mirror}ほかの人が何でも1つ質問。答えなければショット1杯` }), [{ arg: 'ok', label: '答えた' }, { arg: 'ng', label: S('答えなかった（ショット）'), cls: 'b2' }]);
+      const a = await ask(A({ l1: mirror ? '🪞 鏡で返した' : '🔦 尋問', l2: `${SAN(w)}に質問`, l3: `${SAN(pi)}が「尋問」を使った。${mirror}ほかの人が何でも1つ質問。答えなければショット1杯`, snd: mirror ? 'guard' : 'use' }), [{ arg: 'ok', label: '答えた' }, { arg: 'ng', label: S('答えなかった（ショット）'), cls: 'b2' }]);
       if (a === 'ng') post(drinkAnn('🔦 尋問', G.drinkShot(game, w), `${SAN(pi)}の尋問に答えなかった`));
       else setLast(`${SAN(pi)}→${SAN(w)}：尋問に答えた`);
     } else {
@@ -423,7 +432,7 @@
       if (card === '振り直し' || card === '双子のサイコロ') l2 = `${SAN(pi)} このあと振る`;
       if (card === '入れ替えの魔法' && !gd) l2 = `${SAN(pi)}と${SAN(tgt)}`;
       const l3 = `${SAN(pi)}が「${card}」を使った` + (gd ? `。${gd.who}さんの${gd.g}が自動で効いた` : '') + (card === '振り直し' || card === '双子のサイコロ' ? `。${main}` : '');
-      post(A({ l1, l2, l3, last: `${SAN(pi)}：${CARD_SHORT[card] || card}を使った` }));
+      post(A({ l1, l2, l3, last: `${SAN(pi)}：${CARD_SHORT[card] || card}を使った`, snd: gd ? 'guard' : 'use' }));
     }
     startQueue();
     busy = false; saveGame(); draw();
@@ -433,7 +442,7 @@
     const msgs = G.finish(game, pi);
     saveGame();
     U.ending = true;
-    await ask(A({ l1: '🏁 ゴール！', l2: `${SAN(pi)}の勝ち`, l3: msgs.slice(1).join('　') }), [{ arg: 'ok', label: '結果を見る' }]);
+    await ask(A({ l1: '🏁 ゴール！', l2: `${SAN(pi)}の勝ち`, l3: msgs.slice(1).join('　'), snd: 'goal' }), [{ arg: 'ok', label: '結果を見る' }]);
     U.ending = false;
     busy = false;
     releaseAwake();
@@ -709,7 +718,7 @@
   function turnButtons() {
     const p = game.players[game.cur];
     const c = p.hand.length;
-    const label = game.usedCard ? 'カードは1回の番に1枚まで' : c > 0 ? '手に取って押す：カードを使う' : `カードを使う（${c}枚）`;
+    const label = game.usedCard ? 'カードは1回の番に1枚まで' : `カードを使う（${c}枚）`; // 12/11 ボタンの字を「カードを使う」に揃えた
     return `<button class="b1" data-act="roll"><span class="fit">${ICON.die(26)} サイコロを振る</span></button><button class="b2${game.usedCard || !c ? ' off' : ''}" data-act="use" ${game.usedCard || !c ? 'disabled' : ''}>${label}</button>`;
   }
   // 発表とボタンの頭の絵文字は、字の前の色の四角に換える（12/10 夜「絵文字みたいなの使っててチープ」）。文の中の絵文字は消す
@@ -773,7 +782,9 @@
         return `<div class="card t-${TYPE_CLS[c.type]}${h.sel === i ? ' sel' : ''}${can ? '' : ' auto'}"${can ? ` data-act="w" data-arg="c:${i}"` : ''}><div class="ce"><b>${CARD_MARK[nm]}</b></div><div><div class="cn">${esc(nm)}<span class="ct">${TYPE_LABEL[c.type]}</span></div><div class="cx">${esc(G.cardText(game, nm))}</div></div></div>`;
       }).join('') + '</div>';
     const selName = h.sel !== null ? p.hand[h.sel] : null;
-    if (selName && G.CARDS[selName].target) {
+    if (selName && G.CARDS[selName].target && G.other(game, h.who).length === 1) {
+      body += `<div class="who">${esc(game.players[G.other(game, h.who)[0]].name)}さんに使う</div>`;
+    } else if (selName && G.CARDS[selName].target) {
       body += `<div class="who">だれに使う？</div><div class="tg">${G.other(game, h.who).map((i) => `<button class="tgb${h.tgt === i ? ' sel' : ''}" data-act="w" data-arg="t:${i}" style="--pc:${game.players[i].color}"><span class="fit">${esc(game.players[i].name)}さん${h.tgt === i ? ' ✓' : ''}</span></button>`).join('')}</div>`;
     }
     const ready = selName && (!G.CARDS[selName].target || h.tgt !== null);
@@ -895,7 +906,7 @@
       <div><div class="title-mark">${ICON.mug(70)}${ICON.mug(70)}</div><h1 style="font-size:30px">みんなで乾杯して出発！</h1>
       <div class="title-sub">${esc(st.place || game.stageKey)}（${esc(game.stageKey)}）<br>${G.routeLen(game.lay, 'near')}〜${G.routeLen(game.lay, 'far')}マス（分かれ道で変わる）・${game.shotOn ? 'ショットあり' : 'ショットなし'}・${game.players.length}人</div>
       <div class="title-sub">1人目がゴールしたら終わり。<br>そのとき、いちばん後ろの人が${esc(S('ショット1杯'))}</div>
-      <div class="title-sub">携帯は机の真ん中に置き、番の人が押す。<br>カードと宝箱のときだけ本人が手に取る</div></div>
+      <div class="title-sub">携帯は机の真ん中に置き、番の人が押す。<br>カードと宝箱のときだけ、本人が携帯を手に取る</div></div>
       <div><button class="btn primary big" data-act="kanpai">乾杯した！</button></div></div>`;
   }
 
@@ -922,13 +933,13 @@
       <li>止まったマスの発表が上下に2つ出る（上は向かいの人のために逆さ）。6秒で下の「直前」の帯に小さくなる。発表を押すとすぐ小さくなる</li>
       <li>1人目がゴールしたら終わり。そのとき いちばん後ろの人がショット1杯（ショットなしならぐい）</li>
       <li>宝箱のマスでは、本人が携帯を手に取って「カードを引く」→「決めた」→ 机に戻して「進む」。引いたカードは本人だけが見る</li>
-      <li>守りのカードは持っているだけで自動で効く。攻め・トリッキーのカードは、自分の番のサイコロの前に、手に取って「カードを使う」（1回の番に1枚）</li>
+      <li>守りのカードは持っているだけで自動で効く。攻め・トリッキーのカードは、自分の番のサイコロの前に、本人が携帯を手に取って「カードを使う」を押す（1回の番に1枚）</li>
       <li>名前の横の${ICON.card(16)}は持っているカードの枚数</li>
       <li>盤は番の人に寄って見せる。上の帯はスタートからゴールまでのみんなの位置。「全体を見る」で盤の全部が見える</li>
       <li>分かれ道では番の人が道を選ぶ。安全な遠回り（6マス・ショット無し）か、危険な近道（4マス・ショット3つ）</li>
       <li>${esc(st['ゆるめ'].place || 'ゆるめ')}：2回りごとに梅の実が落ちる。止まって拾うとカード1枚</li>
       <li>${esc(st['ふつう'].place || 'ふつう')}：迷路の奥（盤の真ん中の3分の1）は「？」。止まると中身が出て、そのあとずっと見える</li>
-      <li>${esc(st['激しめ'].place || '激しめ')}：火口は越えずに必ず止まり、もう1回振る（1 ショット／2 指名して1杯／3 全員ぐい／4 全員2マス戻る／5 カードを1枚なくす／6 カードを1枚もらう）。先頭が盤の半分を越えると噴火で全員ショット1杯（1回だけ）</li>
+      <li>${esc(st['激しめ'].place || '激しめ')}：火口は越えずに必ず止まり、もう1回振る（1 ショット／2 じゃんけんで負けた人が1杯／3 全員ぐい／4 全員2マス戻る／5 カードを1枚なくす／6 カードを1枚もらう）。先頭が盤の半分を越えると噴火で全員ショット1杯（1回だけ）</li>
       <li>1人がショットのマスに止まる回数の目安は ゆるめ約${esc(st['ゆるめ'].shotTarget)}回・ふつう約${esc(st['ふつう'].shotTarget)}回・激しめ約${esc(st['激しめ'].shotTarget)}回（30分あたり）</li>
     </ul></div>`;
   }
@@ -961,6 +972,20 @@
   function releaseAwake() { try { if (wakeLock) wakeLock.release(); } catch (e) { /* なし */ } wakeLock = null; }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && screen === 'game' && game && game.phase === 'turn') keepAwake(); });
   addEventListener('resize', () => { if (screen === 'game' && game && game.phase === 'turn') draw(); });
+  // キーボードが出ても入れている字が見えるように（12/11）。
+  // 体（body）は動かない作りなので、iPhone がキーボードの分だけ見える所を縮めたりずらしたりしても、画面はついてこない。
+  // 見えている高さと位置（visualViewport）に #app を合わせ、押した欄をその中の真ん中へ寄せる
+  const vv = window.visualViewport;
+  function fitVisible() {
+    if (!vv) return;
+    const kb = innerHeight - vv.height > 80; // キーボードが出ている
+    app.style.height = kb ? vv.height + 'px' : '';
+    app.style.transform = kb && vv.offsetTop ? `translateY(${vv.offsetTop}px)` : '';
+    const el = document.activeElement;
+    if (kb && el && el.tagName === 'INPUT') el.scrollIntoView({ block: 'center' });
+  }
+  if (vv) { vv.addEventListener('resize', fitVisible); vv.addEventListener('scroll', fitVisible); }
+  document.addEventListener('focusin', (e) => { if (e.target.tagName === 'INPUT') setTimeout(fitVisible, 350); });
 
   function resetUi() {
     clearTimeout(U.annTimer);

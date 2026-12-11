@@ -33,7 +33,8 @@
     '飲みゲーム': 150, '指名': 40, '進む': 5, '戻る': 5, '宝箱': 30, '何もない': 0, '火口': 0,
   };
   const UGOKU = ['進む', '戻る'];
-  const OTHER_KINDS = ['ぐい', '飲みゲーム', 'エピソード', '恥ずかしい話', '何でも質問', 'サイコロ', '指名', '進む', '戻る', '何もない'];
+  // 指名は 12/11 にやめた（指名のマスと火口の2の目。2人で遊ぶと選ぶ相手がいないため）
+  const OTHER_KINDS = ['ぐい', '飲みゲーム', 'エピソード', '恥ずかしい話', '何でも質問', 'サイコロ', '進む', '戻る', '何もない'];
   // 仕掛けの秒数（私の見積り・実測ではない）。火口はサイコロの目ごと
   const GIM_SEC = { plumDrop: 5, plumGet: 30, erupt: 45, crater: { 1: 30, 2: 40, 3: 20, 4: 10, 5: 20, 6: 30 } };
 
@@ -45,18 +46,18 @@
   const DEFAULT_SETTINGS = {
     targetMin: 30,
     stages: {
-      'ゆるめ': { place: '梅酒の梅林', gimmick: { kind: '梅の実', every: 2 }, shotTarget: 1, cardTarget: 1.5, others: { 'ぐい': 12, '飲みゲーム': 12, 'エピソード': 18, '恥ずかしい話': 12, '何でも質問': 17, 'サイコロ': 6, '指名': 0, '進む': 9, '戻る': 8, '何もない': 0 } },
-      'ふつう': { place: '酒蔵の迷路', gimmick: { kind: '暗闇', from: 1 / 3, to: 2 / 3 }, shotTarget: 2.5, cardTarget: 1.5, others: { 'ぐい': 14, '飲みゲーム': 12, 'エピソード': 10, '恥ずかしい話': 9, '何でも質問': 9, 'サイコロ': 12, '指名': 6, '進む': 8, '戻る': 8, '何もない': 0 } },
-      '激しめ': { place: 'テキーラ火山', gimmick: { kind: '火山', eruptAt: [0.5], craterAt: 0.6 }, shotTarget: 4, cardTarget: 1.5, others: { 'ぐい': 21, '飲みゲーム': 16, 'エピソード': 3, '恥ずかしい話': 5, '何でも質問': 2, 'サイコロ': 11, '指名': 11, '進む': 3, '戻る': 2, '何もない': 0 } },
+      'ゆるめ': { place: '梅酒の梅林', gimmick: { kind: '梅の実', every: 2 }, shotTarget: 1, cardTarget: 1.5, others: { 'ぐい': 12, '飲みゲーム': 12, 'エピソード': 18, '恥ずかしい話': 12, '何でも質問': 17, 'サイコロ': 6, '進む': 9, '戻る': 8, '何もない': 0 } },
+      'ふつう': { place: '酒蔵の迷路', gimmick: { kind: '暗闇', from: 1 / 3, to: 2 / 3 }, shotTarget: 2.5, cardTarget: 1.5, others: { 'ぐい': 14, '飲みゲーム': 12, 'エピソード': 10, '恥ずかしい話': 9, '何でも質問': 9, 'サイコロ': 12, '進む': 8, '戻る': 8, '何もない': 0 } },
+      '激しめ': { place: 'テキーラ火山', gimmick: { kind: '火山', eruptAt: [0.5], craterAt: 0.6 }, shotTarget: 4, cardTarget: 1.5, others: { 'ぐい': 21, '飲みゲーム': 16, 'エピソード': 3, '恥ずかしい話': 5, '何でも質問': 2, 'サイコロ': 11, '進む': 3, '戻る': 2, '何もない': 0 } },
     },
   };
   // ---------- 分かれ道（12/11「分かれ道は番の人が押して選ぶ」・盤の形は段6の見本） ----------
   // 盤の並び（game.board の番号）：本線の前 a マス → 近道 nn マス → 遠回り nf マス → 本線の後 d マス
   // コマは「選んだ道に沿った位置」pos（-1＝スタート〜道の長さ＝ゴール）と道 route（null・'near'・'far'）で持つ
-  // ✎ 近道は4マス（ショット3・指名1）。遠回りは6マス（ショット・動くマス・火口なし。ほかはステージの比率から）
+  // ✎ 近道は4マス（ショット3・サイコロの目で変わる1。12/11 までは指名1）。遠回りは6マス（ショット・動くマス・火口なし。ほかはステージの比率から）
   // ✎ 本線のマスは、見本の道の長さの比（分かれ道の前 824：合流の後 1126）で前と後に分ける
   // ✎ 30分に合わせるのは本線のマスの数（plan.nMasu）。2本の道は決まった長さ
-  const FORK = { near: 4, far: 6, nearKinds: ['ショット', 'ショット', 'ショット', '指名'], farBan: ['ショット', '進む', '戻る'], split: 824 / (824 + 1126) };
+  const FORK = { near: 4, far: 6, nearKinds: ['ショット', 'ショット', 'ショット', 'サイコロ'], farBan: ['ショット', '進む', '戻る'], split: 824 / (824 + 1126) };
   function layoutFor(nMasu, fork) {
     if (!fork) return { a: nMasu, nn: 0, nf: 0, d: 0 };
     const a = Math.max(1, Math.min(nMasu - 1, Math.round(nMasu * FORK.split)));
@@ -205,7 +206,7 @@
       const d = randInt(rng, 1, 6);
       sec += GIM_SEC.crater[d];
       if (d === 1) extraShot[p]++;
-      else if (d === 2) { const o = []; for (let q = 0; q < n; q++) if (q !== p) o.push(q); extraShot[o[randInt(rng, 0, o.length - 1)]]++; }
+      else if (d === 2) extraShot[randInt(rng, 0, n - 1)]++; // 全員でじゃんけん。負けた1人（本人も入る）
       else if (d === 3) for (let q = 0; q < n; q++) extraGui[q]++;
       else if (d === 4) for (let q = 0; q < n; q++) back(q, 2, -1);
       else if (d === 5) { if (hand[p] > 0) hand[p]--; else extraShot[p]++; }
@@ -372,6 +373,13 @@
 
   // ---------- 文 ----------
   // ショットなし（12/10 ③）：ショットを全部ぐいに置き換える（マス・カード・罰とも）
+  // 2人で遊ぶとき、ほかの人が1人しかいないのに「好きな人」「相談して」と書かない（12/11）
+  const FOR_TWO = [['ほかの人が相談して', '相手が'], ['好きな人を1人指名。その人が', '相手が'], ['好きな人を指名して', '相手が'], ['好きな人', '相手']];
+  function forTwo(game, text) {
+    if (!game || !game.players || game.players.length !== 2) return text;
+    for (const [a, b] of FOR_TWO) text = text.split(a).join(b);
+    return text;
+  }
   function S(game, text) {
     if (!game || game.shotOn) return text;
     return text.replace(/ショット1杯/g, 'ぐい').replace(/ショット/g, 'ぐい');
@@ -385,14 +393,14 @@
     '恥ずかしい話': { title: '恥ずかしい話', icon: '🙈', short: '恥', text: '恥ずかしい話を1つ。話せなければショット' },
     '何でも質問': { title: '何でも質問', icon: '🎤', short: '質問', text: 'ほかの人が相談して何でも1つ質問。答えられなければショット' },
     'サイコロ': { title: 'サイコロの目で変わる', icon: '🎲', short: '運', text: 'もう1回振る。1・2：ショット／3・4：ぐい／5・6：3マス進む' },
-    '指名': { title: '指名', icon: '👉', short: '指名', text: '好きな人を1人指名。その人がショット1杯' },
+    '指名': { title: '指名', icon: '👉', short: '指名', text: '好きな人を1人指名。その人がショット1杯' }, // 12/11 にやめた。前にしまった試合の盤のために残す
     '進む': { title: '追い風', icon: '⏩', short: '進む', text: '追い風！{n}マス進む' },
     '戻る': { title: '落とし穴', icon: '⏪', short: '戻る', text: '落とし穴！{n}マス戻る' },
     '宝箱': { title: '宝箱', icon: '🎁', short: '宝箱', text: '宝箱！カードを1枚引く（本人だけが見る）' },
     '何もない': { title: 'ひと休み', icon: '☁️', short: '休み', text: '何も起きない' },
     // テキーラ火山の火口（12/10「噴火と、別で火口のますを作る」）。目は紙の盤の火山を1人1コマに読み替えた（私の読み）。
     // 4 は紙の盤では「噴火」だが、別に作る噴火と名前がかぶるので「地鳴り」にした（中身は同じ・私の判断）
-    '火口': { title: 'テキーラ火山の火口', icon: '🌋', short: '火口', text: '必ず止まる。サイコロを振る。1：ショット1杯／2：好きな人を指名してショット1杯／3：全員ぐい／4：地鳴りで全員2マス戻る／5：カードを1枚なくす（無ければショット1杯）／6：カードを1枚もらう' },
+    '火口': { title: 'テキーラ火山の火口', icon: '🌋', short: '火口', text: '必ず止まる。サイコロを振る。1：ショット1杯／2：全員でじゃんけん。負けた人がショット1杯／3：全員ぐい／4：地鳴りで全員2マス戻る／5：カードを1枚なくす（無ければショット1杯）／6：カードを1枚もらう' },
   };
   const HIDDEN_VIEW = { title: '暗闇', icon: '🌑', short: '？', text: '暗くて見えない。止まると分かる' };
   function cellView(game, cell) {
@@ -401,7 +409,7 @@
     let title = c.title, icon = c.icon, short = c.short, text = c.text.replace('{n}', cell.step);
     if (!game.shotOn && kind === 'ショット') { title = 'ぐい'; icon = '🍺'; short = 'ぐい'; text = CELL['ぐい'].text; }
     if (kind === '進む' || kind === '戻る') short = (kind === '進む' ? '+' : '−') + cell.step;
-    return { title: S(game, title), icon, short: S(game, short), text: S(game, text) };
+    return { title: S(game, title), icon, short: S(game, short), text: S(game, forTwo(game, text)) };
   }
   // 盤の i マス目の見え方。暗闇でまだ誰も止まっていないマスは「？」
   function cellViewAt(game, i) {
@@ -429,7 +437,7 @@
     '入れ替えの魔法': { type: 'トリッキー', w: 1, target: true, text: '好きな人とコマの場所を入れ替える' },
   };
   const TYPE_W = { '守り': 0.5, '攻め': 0.3, 'トリッキー': 0.2 };
-  function cardText(game, name) { return S(game, CARDS[name].text); }
+  function cardText(game, name) { return S(game, forTwo(game, CARDS[name].text)); }
   function deckFor(game) {
     // ショットなしのとき、ライムひと切れ（ショットをぐいに軽くする）は意味が無いので抜き、重みは盾へ（私の判断）
     const names = Object.keys(CARDS).filter((k) => game.shotOn || k !== 'ライムひと切れ');
@@ -612,14 +620,14 @@
     }
     return msgs;
   }
-  // 火口のマス：サイコロの目 d で決まる。follow は画面がもう1手聞くもの（指名の相手・本人だけが見るカード）
-  const CRATER_FACE = { 1: 'ショット1杯', 2: '指名してショット1杯', 3: '全員ぐい', 4: '地鳴り', 5: '溶岩', 6: '火山の贈り物' };
+  // 火口のマス：サイコロの目 d で決まる。follow は画面がもう1手聞くもの（じゃんけんで負けた人・本人だけが見るカード）
+  const CRATER_FACE = { 1: 'ショット1杯', 2: 'じゃんけんで負けた人がショット1杯', 3: '全員ぐい', 4: '地鳴り', 5: '溶岩', 6: '火山の贈り物' };
   function craterRoll(game, pi, d, rng) {
     const p = game.players[pi];
     const msgs = [];
     let follow = null;
     if (d === 1) msgs.push(...drinkShot(game, pi));
-    else if (d === 2) follow = { kind: '指名', who: pi };
+    else if (d === 2) follow = { kind: 'じゃんけん', who: pi };
     else if (d === 3) for (let q = 0; q < game.players.length; q++) msgs.push(...drinkGui(game, q));
     else if (d === 4) {
       for (let q = 0; q < game.players.length; q++) {
@@ -741,7 +749,7 @@
     ratiosFor, makeCounts, simGame, simPlay, average, masuFor, planBoard, makeBoard, boardOk, cellOk, craterIndex,
     FORK, layoutFor, routeLen, cellIdx, pathPos, remainOn, progressOn, cellProgress, mainIdx, farRatios,
     cellOf, atGoal, remainOf, progressOf, hasFork, chooseRoute, forkCells, eruptRest,
-    S, CELL, cellView, cellViewAt, GAMES, CARDS, deckFor, drawCardName, cardText, COLORS,
+    S, forTwo, CELL, cellView, cellViewAt, GAMES, CARDS, deckFor, drawCardName, cardText, COLORS,
     newGame, other, has, take, drinkShot, drinkGui, useSilence, moveBy, useCard, nextTurn, finish, nameList,
     setupGim, isHidden, reveal, forwardSteps, giveCard, pickPlum, dropPlum, advanceTurn, checkEruption, CRATER_FACE, craterRoll,
   };
