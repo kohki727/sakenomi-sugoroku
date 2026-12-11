@@ -15,3 +15,9 @@ dark.mp3 ← Magic Spell SFX（jaggedstone）の magical_2_590d7d75.ogg  https:/
 erupt.mp3 ← Chunky Explosion（joth）の Chunky Explosion_ce51b8e0.mp3  https://opengameart.org/content/chunky-explosion
 crater.mp3 ← 80 CC0 RPG SFX（rubberduck）の creature_roar_02.ogg  https://opengameart.org/content/80-cc0-rpg-sfx
 goal.mp3 ← Win sound effect（listener）の Win sound_1855ad7d.wav  https://opengameart.org/content/win-sound-effect
+
+すごろくの BGM の出どころ（どれも OpenGameArt.org の CC0。作者の名前を出さなくても使える）
+
+bgm_yurume.mp3 ← Cat Song（macro）の Cat Song 1.0  https://opengameart.org/content/cat-song
+bgm_futsu.mp3 ← Tavern（yd）の Tavern_0  https://opengameart.org/content/tavern-0
+bgm_hageshime.mp3 ← Fire Level（spring-spring）の Fire Level (VRC6 Rearrange)_2  https://opengameart.org/content/fire-level（180秒を120秒で切った）

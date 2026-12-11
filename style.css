@@ -220,3 +220,7 @@ h2 { font-size: 24px; margin: 0 0 12px; }
 .mbtn { display: block; width: 100%; min-height: 54px; border-radius: 16px; background: #ffffff26; font-size: 19px; font-weight: 800; margin-top: 10px; }
 .mbtn.danger { background: var(--danger); color: #fff; }
 .mbtn.ghost { background: transparent; border: 2px solid #ffffffa0; }
+/* 設定の音量バー（12/11） */
+.set-row.vol input[type=range] { flex: 1; width: auto; min-width: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); height: 36px; }
+.set-row.vol span { width: 4.2em; flex: none; }
+.set-row.vol b { width: 2.4em; text-align: right; flex: none; font-variant-numeric: tabular-nums; }

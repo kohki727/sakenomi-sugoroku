@@ -14,14 +14,14 @@
   const rng = G.makeRng(params.get('seed'));
   const FAST = params.get('fast') === '1';
   const T_ANN = Number(params.get('ann')) || (FAST ? 30 : 6000); // 発表が縮むまで（12/10 夜「6秒で直前の帯に縮む・押すとすぐ縮む」）。?ann= は撮る試験だけで使う
-  const LS = { game: 'sugo_game_v3', settings: 'sugo_settings_v1', last: 'sugo_last_v1' }; // game は 12/11 に分かれ道を入れて v3（前の版の試合は読まない）
+  const LS = { game: 'sugo_game_v3', settings: 'sugo_settings_v1', last: 'sugo_last_v1', vol: 'sugo_vol_v1' }; // game は 12/11 に分かれ道を入れて v3（前の版の試合は読まない）
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const sleep = (ms) => new Promise((r) => setTimeout(r, FAST ? Math.min(ms, 4) : ms));
   const roll = () => G.randInt(rng, 1, 6);
   const clone = (x) => JSON.parse(JSON.stringify(x));
   // 効果音（sound.js）。発表に snd を付けると、その発表が画面に出たときに鳴る
-  const Snd = window.SugoSound || { play() {} };
+  const Snd = window.SugoSound || { play() {}, VOL_DEFAULT: { bgm: 70, se: 100 } };
   const annSound = (a) => { if (a && a.snd) Snd.play(a.snd); };
   function load(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; } }
   function store(key, v) { try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* 保存できなくても遊べる */ } }
@@ -40,6 +40,14 @@
   let settings = fillSettings(load(LS.settings, null));
   let game = load(LS.game, null);
   let last = load(LS.last, null) || { n: 3, names: ['', '', '', ''], stageKey: 'ふつう', shotOn: true };
+  // 音量（12/11 の答え：設定の画面で BGM と効果音を別々に）。0〜100
+  const fillVol = (v) => {
+    const d = Snd.VOL_DEFAULT, n = (x, f) => (x != null && x !== '' && isFinite(Number(x)) ? Math.max(0, Math.min(100, Math.round(Number(x)))) : f); // null は 0 にせず最初の値
+    return { bgm: n(v && v.bgm, d.bgm), se: n(v && v.se, d.se) };
+  };
+  let vol = fillVol(load(LS.vol, null));
+  const applyVol = (v) => { if (Snd.setVol) Snd.setVol(v); };
+  applyVol(vol);
   let screen = 'title';
   let busy = false;
   const saveGame = () => store(LS.game, game);
@@ -849,6 +857,8 @@
 
   // ---------- ほかの画面 ----------
   function render() {
+    // BGM：試合の画面（乾杯のあと・ゴールの前）だけ、そのステージの曲を繰り返す
+    if (Snd.bgm) Snd.bgm(screen === 'game' && game && game.phase === 'turn' ? game.stageKey : null);
     if (screen === 'setup') return renderSetup();
     if (screen === 'settings') return renderSettings();
     if (screen === 'rules') return renderRules();
@@ -958,7 +968,13 @@
         ${G.OTHER_KINDS.map((kind) => `<div class="set-row"><span>${KIND_LABEL[kind]}</span>${num(`s_${k}_${kind}`, st.others[kind] || 0)}</div>`).join('')}
       </div>`;
     }).join('');
+    const bar = (id, label, v) => `<div class="set-row vol"><span>${label}</span><input id="${id}" type="range" min="0" max="100" step="5" value="${v}" data-vol="${id}" aria-label="${label}の音量"><b id="${id}_n">${v}</b></div>`;
     app.innerHTML = `<div class="screen"><div class="scroll"><h2>設定</h2>
+      <div class="set-stage"><h2 style="font-size:18px;margin-bottom:6px">音量</h2>
+        ${bar('v_bgm', 'BGM', vol.bgm)}
+        ${bar('v_se', '効果音', vol.se)}
+        <div class="muted" style="font-size:12px;margin-top:4px">0 にすると鳴らない。マナーモードのときはどちらも鳴らない</div>
+      </div>
       <div class="set-stage"><div class="set-row"><span>1回の目安の時間（分）</span>${num('s_min', settings.targetMin)}</div></div>
       ${stages}
       <div class="muted" style="font-size:12px;margin-bottom:10px">ショットと宝箱の割合は、人数ごとに上の回数・枚数に合うよう携帯が計算する（仕掛けの分も入れて）</div>
@@ -993,7 +1009,7 @@
     pending = []; waiter = null; busy = false;
   }
   const ACT = {
-    toTitle: () => { screen = 'title'; render(); },
+    toTitle: () => { applyVol(vol); screen = 'title'; render(); }, // 設定で動かした音量は「保存しない」で前に戻す
     toTitleClear: () => { game = null; store(LS.game, null); screen = 'title'; render(); },
     toSetup: () => { screen = 'setup'; render(); },
     toRules: () => { screen = 'rules'; render(); },
@@ -1035,7 +1051,7 @@
     menuQuit: () => { U.menu = 'quit'; draw(); },
     menuClose: () => { U.menu = null; draw(); },
     menuQuitYes: () => { resetUi(); game = null; store(LS.game, null); screen = 'title'; releaseAwake(); render(); },
-    resetSettings: () => { settings = clone(G.DEFAULT_SETTINGS); store(LS.settings, null); renderSettings(); },
+    resetSettings: () => { settings = clone(G.DEFAULT_SETTINGS); store(LS.settings, null); vol = fillVol(null); store(LS.vol, null); applyVol(vol); renderSettings(); },
     saveSettings: () => {
       const val = (id) => { const x = Number(document.getElementById(id).value); return isFinite(x) && x >= 0 ? x : 0; };
       const ns = clone(settings);
@@ -1047,9 +1063,22 @@
       }
       settings = ns;
       if (isDefaultSettings()) store(LS.settings, null); else store(LS.settings, settings);
+      vol = fillVol({ bgm: document.getElementById('v_bgm').value, se: document.getElementById('v_se').value });
+      store(LS.vol, vol); applyVol(vol);
       screen = 'title'; render();
     },
   };
+  const volDraft = () => fillVol({ bgm: document.getElementById('v_bgm').value, se: document.getElementById('v_se').value });
+  app.addEventListener('input', (e) => {
+    const id = e.target.dataset && e.target.dataset.vol;
+    if (!id || screen !== 'settings') return;
+    document.getElementById(id + '_n').textContent = e.target.value;
+    applyVol(volDraft());
+    if (id === 'v_bgm' && Snd.bgm) Snd.bgm(Number(e.target.value) > 0 ? (last.stageKey || 'ふつう') : null);
+  });
+  app.addEventListener('change', (e) => {
+    if (e.target.dataset && e.target.dataset.vol === 'v_se' && screen === 'settings') Snd.play('good');
+  });
   app.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
     if (!b || b.disabled || b.classList.contains('off')) return;
